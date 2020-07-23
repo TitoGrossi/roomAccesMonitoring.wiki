@@ -30,11 +30,205 @@ After analyzing and going through all those things, it is possible that a change
 
 The only other interesting thing to the software is when the number of people goes from maximum allowed plus 1 to maximum allowed, which turns off both informants. The informants chosen were a LED light (first) and a piezo buzzer (second).
 
-## CIRCUIT
+## 3.	CIRCUIT
 The circuit can be seen in the figure below, where the 5V door of the Arduino is connected to the positive bus of and bread board and the ground to the negative bus of the same board. Then, two LDR sensors are connected to different analogical doors and close their paths with a resistor connecting it to the negative bus. On another board, two digital doors are used to connect the Arduino to the laser components, which area always on.
 
 Lastly, the LED light and the buzzer are wired to digital doors. These last two are the informants and, along with the laser modules, are of type output (the program controls them). On the other hand, the LDR sensors are of type input, as they have the task of identifying the quantity of light that reaches them (which informs if the laser beam is reaching them or not). The circuit is represented in the next figure.
 
 ![my_model](https://user-images.githubusercontent.com/32743229/88325162-19354300-ccfb-11ea-8e9b-192a0f28ecf2.png)
 
-continua.
+## 4.	CODE
+Initially, in the global scope, there is the definition of the used doors by some more convenient name:
+
+`#define pin_outer_sensor_laser 11;
+#define pin_inner_sensor_laser 12;
+
+#define pin_outer_sensor A4;
+#define pin_inner_sensor A5;
+
+#define pin_ld_light 10;
+#define buzzer_alarm 8;
+`
+
+Then, some variables that depend on the user of the system (the maximum number of people allowed and the time to wait to turn on the second informant) are defined:
+
+```
+int max_num_people 3;
+unsigned long max_time = 15000;
+```
+
+The setup can be seen below, and does the following steps: 1 – declares that the laser pins are of type output and set them to on (HIGH), which should not be changed; 2 – sets the laser sensor (LDR) pins to input and; 3 – sets the mode of the pins connected to the informants to output.
+
+```
+void setup() {
+  pinMode(pin_outer_sensor_laser, OUTPUT);
+  pinMode(pin_inner_sensor_laser, OUTPUT);
+  digitalWrite(pin_outer_sensor_laser, HIGH)
+  digitalWrite(pin_inner_sensor_laser, HIGH)
+
+  pinMode(pin_outer_sensor, INPUT);
+  pinMode(pin_inner_sensor, INPUT);
+
+  pinMode(pin_ld_light, OUTPUT);
+  pinMode(buzzer_alarm, OUTPUT);
+}
+```
+
+The main loop function initializes the variables used for the logic: previous_state (the state in the previous loop) as ‘n’ (normal), previous_outer (if the outer LDR sensor in the last loop was receiving the laser or not) as 0, previous_inner (same of previous_outer applied to the inner component) as 0, person_counter as 0 and previous_person_counter as 0. All of those are defined statically, so it’s possible to keep track of them in each loop. The last variable is the state, which refers to the previous state, which will still be evaluated for every loop, so it doesn’t need to static.
+
+```diff
+void loop() {
++  static char previous_state = 'n';
++  char state;
++  static int previous_outer = 0, previous_inner = 0, person_counter = 0, previous_person_counter = 0;
++  static unsigned long time_num_people_exceeded = 0;
+}
+```
+
+With all of those defined, the three different scenarios described in section 2 are handled with an switch case statement, evaluating the previous_state variable:
+
+```diff
+void loop() {
+  static char previous_state = 'n';
+  char state;
+  static int previous_outer = 0, previous_inner = 0, person_counter = 0, previous_person_counter = 0;
+  static unsigned long time_num_people_exceeded = 0;
+
++  switch (previous_state) {
++    case 'n':
++      get_normal_update(previous_outer, previous_inner, *state);
++      break;
++    case 'i':
++      person_counter = get_comming_in_update(previous_outer, previous_inner, person_counter, *state);
++      break;
++    case 'o':
++      counter = get_comming_out_update();
+}
+```
+
+Then, we can check to see if something interesting happened with people_counter and (possibly) the time passed since the loop that registered a maximum number of people exceeded:
+
+```diff
+void loop() {
+  static char previous_state = 'n';
+  char state;
+  static int previous_outer = 0, previous_inner = 0, person_counter = 0, previous_person_counter = 0;
+  static unsigned long time_num_people_exceeded = 0;
+
+  switch (previous_state) {
+    case 'n':
+      get_normal_update(previous_outer, previous_inner, *state);
+      break;
+    case 'i':
+      person_counter = get_comming_in_update(previous_outer, previous_inner, person_counter, *state);
+      break;
+    case 'o':
+      counter = get_comming_out_update();
+  }
+
++  was_over_before = previous_person_counter > max_num_people;
++  is_over_now = previous_person_counter > max_num_people;
++  if (!was_over_before && is_over_now) { // the number of people just extrapolated
++    digitalWrite(pin_ld_light, HIGH);
++    time_num_people_exceeded = millis();
++ }
+
++  else if (was_over_before && is_over_now) { // The number of people continues higher than allowed
++    if (millis() - time_num_people_exceeded > max_time)
++      digitalWrite(buzzer_alarm, HIGH);
++  }
+
++  else if (was_over_before && !is_over_now) {
++    digitalWrite(pin_ld_light, LOW);
++    digitalWrite(buzzer_alarm, HIGH);
++    time_num_people_exceeded = 0
++  }
+
++  // Updating the previous_* variables for the next iteration
++  previous_person_counter = person_counter;
++  previous_state = state;
++  previous_outer = analogRead(pin_outer_sensor);
++  previous_inner = analogRead(pin_inner_sensor);
++  previous_person_counter = person_counter;
+}
+```
+
+The functions called in the switch case statement are simple and can be seen below. The get_normal_update_function needs the previous_outer and previous_inner parameters for comparison. It changes the variable state (by reference), so it is also a parameter of the function, but the pointer to it is the actual interesting value. The change happens, as described in section 2, when there is an event of type 1 (‘i’) or of type 3 (‘o’). As it is known that in the ‘n’ state the two LDR will be capturing the laser beam, it is enough to get only if there was a change from the previous value.
+
+```
+char get_normal_update(int previous_outer, int previous_inner, char* state) {
+  if (get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor)))
+    state = 'i';
+  else if (get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor)))
+    state = 'o';
+  else
+    *state = 'n';
+}
+```
+
+The get_comming_in_update function also needs the previous states of the LDR’s and the state is passed by reference again. However, it also needs the person_counter variable as input because it returns the updated counter.
+
+```
+int get_comming_in_update(int previous_outer, int previous_inner, int person_counter, char* state) {
+  bool changed_outer = get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor));
+  bool changed_inner = get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor));
+  if (!changed_outer && changed_inner) { // if the person really went in
+    person_counter++; // Increase counter
+    *state = 'n'; // Change state back to n
+  }
+  else if (changed_outer and !changed_inner) // If the person came back out
+    *state = 'n';
+
+  return person_counter;
+}
+```
+
+The get_comming_out_update is really similar to the get_comming_in_update, but implement the rules that apply to the ‘o’ state.
+
+```
+int get_comming_out_update(int previous_inner, int previous_outer, int person_counter, char* state) {
+  bool changed_outer = get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor));
+  bool changed_inner = get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor));
+
+  if (!changed_inner && changed_outer && person_counter > 0) { // if person really went out
+    person_counter--; // Decrease counter
+    *state = 'n'; // Change state back to n
+  }
+
+  else if (changed_inner and !changed_outer) { // If the person came back in
+    *state = 'n';
+  }
+
+  return person_counter;
+}
+```
+
+All these side functions use yet another function, which captures the difference in the status of the LDR lights between the last loop and the current one. As it is well defined what should be the values of them in the previous loop if the system considers that it was in a certain state, there is no need for this function to identify the types of events described in section 2, it only needs to see if there was a change or not and it should be logical what to do with the result.
+
+The function evaluates if the read values between the last loop and the current one is very high, and this is enough to check if there was a change in the status. This function is necessary, however, because the LDR lights gives the values in an analogical way, and not following a Boolean logic. The function can be seen below.
+
+```
+bool get_change_in_sensor_state(int prev, int curr) {
+  if (abs(prev - curr) > 20)
+    return true
+  return false
+}
+```
+
+## 5.	LIMITATIONS AND CONCLUSION
+This system, much like any other, is not perfect has its limitations. One of the most critical ones is that it cannot capture the entry or leaving of two or more persons at once. Because of this, not more than one person should be going through the door at the same time.
+
+However, we can assume that the criticality of notifying a smaller number of people in the room is greater than notifying a higher number (the prior case can endanger people, while the latter may only cause people to rush at the door without real danger to them). Because of this the last condition for the action of decreasing the number of people in the system was added: it only happens if person_counter is greater than 0.
+
+This means that, e.g., if two people enter the room at the same time, but leave the room at different times, the person_counter variable doesn’t go negative, which would mean that the system may be broken forever and cause an accident. The condition makes the trust more reliable on the long run.
+
+Either way, nothing can be done to prevent the system actually informs a number which is greater than the real one, but this isn’t as dangerous as the first one.
+
+***
+
+### REFERENCES
+https://www.programmingelectronics.com/an-easy-way-to-make-noise-with-arduino-using-tone/
+
+https://www.circuitbasics.com/arduino-basics-controlling-led/#:~:text=To%20turn%20on%20an%20LED,the%20HIGH%20and%20LOW%20states.
+
+https://maker.pro/arduino/tutorial/how-to-use-an-ldr-sensor-with-arduino#:~:text=First%2C%20you%20need%20to%20connect,Arduino%20is%20as%20given%20below.&text=One%20leg%20of%20the%20LDR,pin%200%20on%20the%20Arduino

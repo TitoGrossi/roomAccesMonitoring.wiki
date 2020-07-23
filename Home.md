@@ -40,7 +40,8 @@ Lastly, the LED light and the buzzer are wired to digital doors. These last two 
 ## 4.	CODE
 Initially, in the global scope, there is the definition of the used doors by some more convenient name:
 
-`#define pin_outer_sensor_laser 11;
+```
+#define pin_outer_sensor_laser 11;
 #define pin_inner_sensor_laser 12;
 
 #define pin_outer_sensor A4;
@@ -48,7 +49,7 @@ Initially, in the global scope, there is the definition of the used doors by som
 
 #define pin_ld_light 10;
 #define buzzer_alarm 8;
-`
+```
 
 Then, some variables that depend on the user of the system (the maximum number of people allowed and the time to wait to turn on the second informant) are defined:
 

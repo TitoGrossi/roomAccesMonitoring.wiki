@@ -233,3 +233,7 @@ https://www.programmingelectronics.com/an-easy-way-to-make-noise-with-arduino-us
 https://www.circuitbasics.com/arduino-basics-controlling-led/#:~:text=To%20turn%20on%20an%20LED,the%20HIGH%20and%20LOW%20states.
 
 https://maker.pro/arduino/tutorial/how-to-use-an-ldr-sensor-with-arduino#:~:text=First%2C%20you%20need%20to%20connect,Arduino%20is%20as%20given%20below.&text=One%20leg%20of%20the%20LDR,pin%200%20on%20the%20Arduino
+
+Also, circuit drawing was made using fritzing:
+
+https://fritzing.org/

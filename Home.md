@@ -51,11 +51,12 @@ Initially, in the global scope, there is the definition of the used doors by som
 #define buzzer_alarm 8;
 ```
 
-Then, some variables that depend on the user of the system (the maximum number of people allowed and the time to wait to turn on the second informant) are defined:
+Then, some variables that depend on the user of the system (the maximum number of people allowed, the time to wait to turn on the second informant and the amount of difference in the input of the LDR sensors expected between when they are capturing the laser and not capturing the laser) are defined:
 
 ```
 int max_num_people 3;
 unsigned long max_time = 15000;
+int difference_natural_light_laser = 50;
 ```
 
 The setup can be seen below, and does the following steps: 1 – declares that the laser pins are of type output and set them to on (HIGH), which should not be changed; 2 – sets the laser sensor (LDR) pins to input and; 3 – sets the mode of the pins connected to the informants to output.
@@ -210,7 +211,7 @@ The function evaluates if the read values between the last loop and the current 
 
 ```
 bool get_change_in_sensor_state(int prev, int curr) {
-  if (abs(prev - curr) > 20)
+  if (abs(prev - curr) > difference_natural_light_laser)
     return true
   return false
 }

@@ -44,8 +44,8 @@ Initially, in the global scope, there is the definition of the used doors by som
 #define pin_outer_sensor_laser 11;
 #define pin_inner_sensor_laser 12;
 
-#define pin_outer_sensor A4;
-#define pin_inner_sensor A5;
+#define pin_outer_sensor A0;
+#define pin_inner_sensor A1;
 
 #define pin_ld_light 10;
 #define buzzer_alarm 8;
@@ -54,9 +54,9 @@ Initially, in the global scope, there is the definition of the used doors by som
 Then, some variables that depend on the user of the system (the maximum number of people allowed, the time to wait to turn on the second informant and the amount of difference in the input of the LDR sensors expected between when they are capturing the laser and not capturing the laser) are defined:
 
 ```
-int max_num_people 3;
-unsigned long max_time = 15000;
-int difference_natural_light_laser = 50;
+int max_num_people 2;
+unsigned long max_time = 10000;
+int difference_natural_light_laser = 150;
 ```
 
 The setup can be seen below, and does the following steps: 1 – declares that the laser pins are of type output and set them to on (HIGH), which should not be changed; 2 – sets the laser sensor (LDR) pins to input and; 3 – sets the mode of the pins connected to the informants to output.
@@ -108,7 +108,7 @@ void loop() {
 }
 ```
 
-Then, we can check to see if something interesting happened with people_counter and (possibly) the time passed since the loop that registered a maximum number of people exceeded:
+Then, we can check to see if something interesting happened with people_counter and (possibly) the time passed since the loop that registered a maximum number of people exceeded. Lastly, the static varibles are updated so that, in the next loop, they represent the previous states. Also, from trial and error, it was observed that the loops were faster then when a object enters the space of the barrier, and that led to two high (about half the difference in the analogical difference of the presence and non-presence of laser) contrasts between the last sensor readings and the current ones, instead of one. Because of that, a delay of 20 miliseconds was added to the loop function, which works much better:
 
 ```diff
 void loop() {
@@ -152,6 +152,8 @@ void loop() {
 +  previous_outer = analogRead(pin_outer_sensor);
 +  previous_inner = analogRead(pin_inner_sensor);
 +  previous_person_counter = person_counter;
+
++  delay(20);
 }
 ```
 
@@ -159,27 +161,31 @@ The functions called in the switch case statement are simple and can be seen bel
 
 ```
 char get_normal_update(int previous_outer, int previous_inner, char* state) {
-  if (get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor)))
-    state = 'i';
-  else if (get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor)))
-    state = 'o';
-  else
-    *state = 'n';
+  if (get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor), 1))
+    *state = 'i';
+  else if (get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor), 1))
+    *state = 'o';
+  else *state = 'n';
 }
 ```
 
 The get_comming_in_update function also needs the previous states of the LDR’s and the state is passed by reference again. However, it also needs the person_counter variable as input because it returns the updated counter.
 
 ```
-int get_comming_in_update(int previous_outer, int previous_inner, int person_counter, char* state) {
-  bool changed_outer = get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor));
-  bool changed_inner = get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor));
-  if (!changed_outer && changed_inner) { // if the person really went in
+int get_comming_in_update(int previous_outer, int previous_inner, int person_counter, char *state) {
+  bool received_outer = get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor), -1);
+  bool received_inner = get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor), -1);
+
+  if (!received_outer && received_inner) { // if the person really went in
     person_counter++; // Increase counter
     *state = 'n'; // Change state back to n
   }
-  else if (changed_outer and !changed_inner) // If the person came back out
+
+  else if (!received_outer && received_inner) // If the person came back out
     *state = 'n';
+
+  else
+    *state = 'i';
 
   return person_counter;
 }
@@ -188,43 +194,45 @@ int get_comming_in_update(int previous_outer, int previous_inner, int person_cou
 The get_comming_out_update is really similar to the get_comming_in_update, but implement the rules that apply to the ‘o’ state.
 
 ```
-int get_comming_out_update(int previous_inner, int previous_outer, int person_counter, char* state) {
-  bool changed_outer = get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor));
-  bool changed_inner = get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor));
+int get_comming_out_update(int previous_outer, int previous_inner, int person_counter, char *state) {
+  bool received_outer = get_change_in_sensor_state(previous_outer, analogRead(pin_outer_sensor), -1);
+  bool received_inner = get_change_in_sensor_state(previous_inner, analogRead(pin_inner_sensor), -1);
 
-  if (!changed_inner && changed_outer && person_counter > 0) { // if person really went out
+  if (received_outer && !received_inner && person_counter > 0) { // if person really went out
     person_counter--; // Decrease counter
     *state = 'n'; // Change state back to n
   }
 
-  else if (changed_inner and !changed_outer) { // If the person came back in
+  else if (received_outer && !received_inner) // If the person came back in
     *state = 'n';
-  }
+
+  else
+    *state = 'o';
 
   return person_counter;
 }
 ```
 
-All these side functions use yet another function, which captures the difference in the status of the LDR lights between the last loop and the current one. As it is well defined what should be the values of them in the previous loop if the system considers that it was in a certain state, there is no need for this function to identify the types of events described in section 2, it only needs to see if there was a change or not and it should be logical what to do with the result.
+All these side functions use yet another function, which captures the difference in the status of the LDR lights between the last loop and the current one. It revceives 3 parameters (all int), which is the previous analog reading, the current analog reading and a sign (sig). Its job is to compare the two reading and determine if there was a change between the two loops by seeing if the difference between them is high enough.
 
-The function evaluates if the read values between the last loop and the current one is very high, and this is enough to check if there was a change in the status. This function is necessary, however, because the LDR lights gives the values in an analogical way, and not following a Boolean logic. The function can be seen below.
+However, we can determine which type of event we are trying to identify with the last parameter, which is a multiplier for the difference. It only works when the passed parameter is either 1 or -1, and this is enough to check for the 4 different events already described: if we are trying to see if a LDR stops capturing the laser beam, the sig should be 1, as the current reading is higher than the previous one (LDR has fewer resistence when it receives less light). On the other hand, if we are trying to check if a sensor started to capture the laser beam, the sign should be -1. By doing that and passing the read values of the correct sensors, we are able to distinguish between the events and get our expected result.
 
 ```
-bool get_change_in_sensor_state(int prev, int curr) {
-  if (abs(prev - curr) > difference_natural_light_laser)
-    return true
-  return false
+bool get_change_in_sensor_state(int prev, int curr, int sig) {
+  if ((curr - prev)*sig > difference_natural_light_laser)
+    return true;
+  return false;
 }
 ```
 
 ## 5.	LIMITATIONS AND CONCLUSION
-This system, much like any other, is not perfect has its limitations. One of the most critical ones is that it cannot capture the entry or leaving of two or more persons at once. Because of this, not more than one person should be going through the door at the same time.
+This system, much like any other, is not perfect has its limitations. One of the most critical ones is that it cannot capture the entrance or leaving of two or more people at once. Because of this, not more than one person should be going through the door at the same time.
 
 However, we can assume that the criticality of notifying a smaller number of people in the room is greater than notifying a higher number (the prior case can endanger people, while the latter may only cause people to rush at the door without real danger to them). Because of this the last condition for the action of decreasing the number of people in the system was added: it only happens if person_counter is greater than 0.
 
 This means that, e.g., if two people enter the room at the same time, but leave the room at different times, the person_counter variable doesn’t go negative, which would mean that the system may be broken forever and cause an accident. The condition makes the trust more reliable on the long run.
 
-Either way, nothing can be done to prevent the system actually informs a number which is greater than the real one, but this isn’t as dangerous as the first one.
+Either way, nothing can be done to prevent the system to actually inform a number which is greater than the real one, but this isn’t as dangerous as the first problem described.
 
 ***
 

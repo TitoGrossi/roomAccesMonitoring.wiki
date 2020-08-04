@@ -35,7 +35,7 @@ The circuit can be seen in the figure below, where the 5V door of the Arduino is
 
 Lastly, the LED light and the buzzer are wired to digital doors. These last two are the informants and, along with the laser modules, are of type output (the program controls them). On the other hand, the LDR sensors are of type input, as they have the task of identifying the quantity of light that reaches them (which informs if the laser beam is reaching them or not). The circuit is represented in the next figure.
 
-![my_model](https://user-images.githubusercontent.com/32743229/88325162-19354300-ccfb-11ea-8e9b-192a0f28ecf2.png)
+![my_model](https://user-images.githubusercontent.com/32743229/89337186-f26afb00-d670-11ea-8b2d-87a1383aff69.png)
 
 ## 4.	CODE
 Initially, in the global scope, there is the definition of the used doors by some more convenient name:
